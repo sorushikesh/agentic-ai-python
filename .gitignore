@@ -1,0 +1,239 @@
+# Build artifacts
+HELP.md
+target/
+build/
+dist/
+*.jar
+*.war
+*.zip
+*.tar.gz
+!**/src/main/**/target/
+!**/src/test/**/target/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# Maven
+.mvn/wrapper/maven-wrapper.jar
+*.mvn
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.bak
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.properties
+
+### Python ###
+# Byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Packaging
+.Python
+*.egg-info/
+*.egg
+.eggs/
+eggs/
+develop-eggs/
+sdist/
+wheels/
+share/python-wheels/
+.installed.cfg
+MANIFEST
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Virtual environments (uv creates .venv per project)
+# Note: uv.lock and .python-version are meant to be committed
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# Tests and coverage
+.pytest_cache/
+.hypothesis/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+nosetests.xml
+*.cover
+*.py,cover
+
+# Linters and type checkers
+.ruff_cache/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+
+# Jupyter / IPython
+.ipynb_checkpoints/
+profile_default/
+ipython_config.py
+
+### AI / ML ###
+# Local vector stores (Chroma writes a chroma.sqlite3, covered by *.sqlite3 below)
+chroma_db/
+.chroma/
+
+# Model weights and fine-tuning outputs
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.gguf
+
+# Experiment tracking
+mlruns/
+wandb/
+runs/
+lightning_logs/
+
+# Eval tool caches
+.deepeval/
+.deepeval_telemetry.txt
+
+### AWS CDK ###
+cdk.out/
+.cdk.staging/
+
+### IDEs ###
+# STS (Spring Tool Suite)
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+# IntelliJ IDEA
+.idea/
+*.iws
+*.iml
+*.ipr
+*.iml
+out/
+
+# NetBeans
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+# VS Code
+.vscode/
+.vscode-test/
+*.code-workspace
+
+# Other editors
+.sublime-project
+.sublime-workspace
+.vimrc
+.netrwhist
+
+# OS specific files
+### Windows ###
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+
+### macOS ###
+.DS_Store
+.AppleDouble
+.LSOverride
+*.swp
+*.swo
+*~
+
+### Linux ###
+.directory
+
+# Environment files
+.env
+.env.*
+!.env.example
+.envrc
+.properties
+
+# Logging
+*.log
+logs/
+log/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+*.h2.db
+*.h2.mv.db
+
+# IDE temp files
+*.tmp
+*.bak
+*.backup
+*.swp
+*.swo
+*~
+
+# Compilation
+*.class
+*.ctxt
+
+# Package Files
+*.jar
+*.war
+*.nar
+*.ear
+*.zip
+*.tar.gz
+*.rar
+
+# Node (if used with frontend build tools)
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Gradle (if needed in future)
+.gradle/
+!gradle/wrapper/gradle-wrapper.jar
+gradlew
+gradlew.bat
+
+# OSGi (if needed)
+.classpath
+
+# Maven Shade plugin
+dependency-reduced-pom.xml
+
+# IntelliJ
+*.idea/
+*.gradle
+.gradle
+
+# Misc
+.cache
+*.orig
+.test-results/
+target/
+.classpath
+.project
+.settings/
