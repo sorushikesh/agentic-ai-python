@@ -1,62 +1,63 @@
-# Build artifacts
-HELP.md
-target/
-build/
-dist/
-*.jar
-*.war
-*.zip
-*.tar.gz
-!**/src/main/**/target/
-!**/src/test/**/target/
-!**/src/main/**/build/
-!**/src/test/**/build/
+# =============================================================================
+# agentic-ai-python: uv workspace (packages/*)
+# Commit: uv.lock, .python-version, pyproject.toml, .env.example
+# =============================================================================
 
-# Maven
-.mvn/wrapper/maven-wrapper.jar
-*.mvn
-pom.xml.tag
-pom.xml.releaseBackup
-pom.xml.versionsBackup
-pom.xml.bak
-release.properties
-dependency-reduced-pom.xml
-buildNumber.properties
-.mvn/timing.properties
-.mvn/wrapper/maven-wrapper.properties
+### Secrets & environment ###
+.env
+.env.*
+!.env.example
+!.env.sample
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials.json
+service-account*.json
+.netrc
+.pypirc
+
+# Postman: collections are shared, environments and globals hold tokens
+*.postman_environment.json
+*.postman_globals.json
 
 ### Python ###
-# Byte-compiled / optimized files
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 
-# Packaging
+# Packaging / build
 .Python
+build/
+dist/
+sdist/
+wheels/
+share/python-wheels/
 *.egg-info/
 *.egg
 .eggs/
 eggs/
 develop-eggs/
-sdist/
-wheels/
-share/python-wheels/
 .installed.cfg
 MANIFEST
 pip-log.txt
 pip-delete-this-directory.txt
 
-# Virtual environments (uv creates .venv per project)
-# Note: uv.lock and .python-version are meant to be committed
+# Virtual environments (uv creates .venv)
 .venv/
 venv/
 env/
 ENV/
 env.bak/
 venv.bak/
+__pypackages__/
+.pdm-python
+.pdm-build/
 
-# Tests and coverage
+# Tests & coverage
 .pytest_cache/
 .hypothesis/
 .tox/
@@ -64,176 +65,152 @@ venv.bak/
 .coverage
 .coverage.*
 coverage.xml
+coverage.json
 htmlcov/
 nosetests.xml
+junit*.xml
 *.cover
 *.py,cover
+.test-results/
 
-# Linters and type checkers
+# Linters & type checkers
 .ruff_cache/
 .mypy_cache/
 .dmypy.json
 dmypy.json
 .pyre/
 .pytype/
+.pyright/
+cython_debug/
 
 # Jupyter / IPython
 .ipynb_checkpoints/
 profile_default/
 ipython_config.py
 
-### AI / ML ###
-# Local vector stores (Chroma writes a chroma.sqlite3, covered by *.sqlite3 below)
+# Docs builds
+site/
+docs/_build/
+
+### AI / LLM / ML ###
+# Local vector stores and indexes
 chroma_db/
 .chroma/
+*.faiss
+*.index
+lancedb/
+.lancedb/
+qdrant_storage/
 
 # Model weights and fine-tuning outputs
 *.safetensors
 *.pt
 *.pth
 *.ckpt
+*.bin
 *.onnx
 *.gguf
+checkpoints/
+models/cache/
 
-# Experiment tracking
+# Experiment tracking & caches
 mlruns/
 wandb/
 runs/
 lightning_logs/
+.langchain.db
+.langgraph_api/
+.cache/
+.huggingface/
 
-# Eval tool caches
+# Eval tools
 .deepeval/
 .deepeval_telemetry.txt
+.promptfoo/
 
-### AWS CDK ###
+### Databases & local data ###
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+dump/
+mongo-data/
+data/db/
+
+### Docker ###
+docker-compose.override.yml
+.docker/
+
+### AWS CDK / Terraform ###
 cdk.out/
 .cdk.staging/
+.terraform/
+*.tfstate
+*.tfstate.*
 
-### IDEs ###
-# STS (Spring Tool Suite)
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
+### Logs & temp ###
+*.log
+logs/
+*.tmp
+*.temp
+*.bak
+*.backup
+*.orig
+*.rej
+tmp/
+temp/
 
-# IntelliJ IDEA
+### Archives ###
+*.zip
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+
+### Node (frontend tooling, if any) ###
+node_modules/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+### IDEs & editors ###
 .idea/
+*.iml
 *.iws
-*.iml
 *.ipr
-*.iml
 out/
-
-# NetBeans
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-
-# VS Code
-.vscode/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
 .vscode-test/
 *.code-workspace
-
-# Other editors
-.sublime-project
-.sublime-workspace
-.vimrc
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
 .netrwhist
 
-# OS specific files
-### Windows ###
+# Claude Code local settings (shared .claude/settings.json stays committed)
+.claude/settings.local.json
+
+### OS ###
+# Windows
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# macOS
 .DS_Store
-.DS_Store?
+.AppleDouble
+.LSOverride
 ._*
 .Spotlight-V100
 .Trashes
 
-### macOS ###
-.DS_Store
-.AppleDouble
-.LSOverride
-*.swp
-*.swo
-*~
-
-### Linux ###
+# Linux
 .directory
-
-# Environment files
-.env
-.env.*
-!.env.example
-.envrc
-.properties
-
-# Logging
-*.log
-logs/
-log/
-
-# Database
-*.db
-*.sqlite
-*.sqlite3
-*.h2.db
-*.h2.mv.db
-
-# IDE temp files
-*.tmp
-*.bak
-*.backup
-*.swp
-*.swo
-*~
-
-# Compilation
-*.class
-*.ctxt
-
-# Package Files
-*.jar
-*.war
-*.nar
-*.ear
-*.zip
-*.tar.gz
-*.rar
-
-# Node (if used with frontend build tools)
-node_modules/
-npm-debug.log
-yarn-error.log
-
-# Gradle (if needed in future)
-.gradle/
-!gradle/wrapper/gradle-wrapper.jar
-gradlew
-gradlew.bat
-
-# OSGi (if needed)
-.classpath
-
-# Maven Shade plugin
-dependency-reduced-pom.xml
-
-# IntelliJ
-*.idea/
-*.gradle
-.gradle
-
-# Misc
-.cache
-*.orig
-.test-results/
-target/
-.classpath
-.project
-.settings/
+.Trash-*

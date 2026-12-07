@@ -1,0 +1,21 @@
+[project]
+name = "books"
+version = "0.1.0"
+description = "Mock books of accounts for many client businesses: suppliers, purchase orders, bills, payments, ledger heads."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.120",
+    "faker>=37",
+    "pydantic>=2.12",
+    "pydantic-settings>=2.11",
+    "pymongo>=4.15",
+    "uvicorn[standard]>=0.38",
+]
+
+[project.scripts]
+books = "books.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

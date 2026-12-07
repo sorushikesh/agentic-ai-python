@@ -1,0 +1,36 @@
+# Local stack. Topic 0 adds MongoDB and the books; later topics add the GST portal,
+# Langfuse, LiteLLM and Ollama.
+#
+#   docker compose up -d --build                 # MongoDB + books API on :8000, seeded on start
+#   curl "localhost:8000/clients/C-014/bills?status=unpaid"
+
+name: bills-copilot
+
+services:
+  mongo:
+    image: mongo:8.0
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  books:
+    build:
+      context: .
+      dockerfile: packages/books/Dockerfile
+    environment:
+      BOOKS_MONGO_URI: mongodb://mongo:27017
+      BOOKS_DATABASE: ${BOOKS_DATABASE:-books}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+volumes:
+  mongo-data:
