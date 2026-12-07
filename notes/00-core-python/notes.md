@@ -320,7 +320,7 @@ Invalid input raises a `ValidationError`.
 
 ### 3.2 Input and output schemas
 
-Keep API request/response schemas separate from database entities where that improves clarity and control.
+Keep API request/response schemas separate from the documents stored in MongoDB where that improves clarity and control. MongoDB's `_id` is an `ObjectId`; convert it to a string at the API edge.
 
 ```python
 from pydantic import BaseModel
@@ -330,7 +330,7 @@ class ProductCreate(BaseModel):
     price: float
 
 class ProductResponse(BaseModel):
-    id: int
+    id: str  # str(document["_id"])
     name: str
     price: float
 ```
@@ -345,7 +345,8 @@ Use settings classes to load configuration from environment variables and suppor
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
-    database_url: str
+    mongodb_uri: str
+    mongodb_db: str = "inventory"
     environment: str = "development"
     debug: bool = False
 
@@ -361,7 +362,8 @@ settings = Settings()
 Example `.env`:
 
 ```dotenv
-DATABASE_URL=postgresql+psycopg://user:password@localhost/inventory
+MONGODB_URI=mongodb://user:password@localhost:27017/?authSource=admin
+MONGODB_DB=inventory
 ENVIRONMENT=development
 DEBUG=true
 ```
@@ -469,8 +471,8 @@ Use async HTTP clients when calling external services concurrently or from an as
 | Dependency injection | Spring container                    | FastAPI `Depends` or explicit composition        |
 | Validation           | Bean Validation                     | Pydantic                                         |
 | Web framework        | Spring MVC / WebFlux                | FastAPI / Starlette                              |
-| ORM                  | JPA / Hibernate                     | SQLAlchemy                                       |
-| Migration            | Flyway / Liquibase                  | Alembic                                          |
+| Database access      | Spring Data MongoDB, `MongoTemplate` | PyMongo Async API (`AsyncMongoClient`), Beanie  |
+| Migration            | Mongock                             | Versioned migration scripts, `$jsonSchema`       |
 | Unit testing         | JUnit                               | pytest                                           |
 | Mocking              | Mockito                             | `unittest.mock`                                  |
 | Build/dependencies   | Maven / Gradle                      | uv + pyproject.toml                              |
