@@ -1,8 +1,20 @@
-from typing import Annotated, Any
+"""A client's purchase orders, for the clients that use them."""
 
-from fastapi import APIRouter, Query, Response, status
+from typing import Any
 
-from books.api.deps import ClientDep, Limit, Offset, conflict, not_found, unprocessable
+from flask import Blueprint
+
+from books.api.context import (
+    Page,
+    conflict,
+    current_client,
+    dump,
+    dump_all,
+    not_found,
+    parse_body,
+    parse_query,
+    unprocessable,
+)
 from books.models import (
     PurchaseOrder,
     PurchaseOrderIn,
@@ -13,33 +25,35 @@ from books.models import (
 from books.money import ZERO, line_taxable_value
 from books.repository import PURCHASE_ORDERS, new_id
 
-router = APIRouter(prefix="/clients/{client_id}/purchase-orders", tags=["purchase orders"])
+bp = Blueprint("purchase_orders", __name__, url_prefix="/purchase-orders")
 
 
-@router.get("")
-async def list_purchase_orders(
-    ctx: ClientDep,
-    status_: Annotated[PurchaseOrderStatus | None, Query(alias="status")] = None,
-    supplier_id: str | None = None,
-    limit: Limit = 100,
-    offset: Offset = 0,
-) -> list[PurchaseOrder]:
+class PurchaseOrderQuery(Page):
+    status: PurchaseOrderStatus | None = None
+    supplier_id: str | None = None
+
+
+@bp.get("")
+def list_purchase_orders() -> list[dict[str, Any]]:
+    params = parse_query(PurchaseOrderQuery)
     query: dict[str, Any] = {}
-    if status_ is not None:
-        query["status"] = status_
-    if supplier_id is not None:
-        query["supplier_id"] = supplier_id
-    docs = await ctx.books.purchase_orders.find(
-        query, sort=[("order_date", -1), ("_id", 1)], skip=offset, limit=limit
+    if params.status is not None:
+        query["status"] = params.status
+    if params.supplier_id is not None:
+        query["supplier_id"] = params.supplier_id
+    docs = current_client().books.purchase_orders.find(
+        query, sort=[("order_date", -1), ("_id", 1)], skip=params.offset, limit=params.limit
     )
-    return [PurchaseOrder.model_validate(doc) for doc in docs]
+    return dump_all([PurchaseOrder.model_validate(doc) for doc in docs])
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
-async def create_purchase_order(data: PurchaseOrderIn, ctx: ClientDep) -> PurchaseOrder:
+@bp.post("")
+def create_purchase_order() -> tuple[dict[str, Any], int]:
+    ctx = current_client()
+    data = parse_body(PurchaseOrderIn)
     if not ctx.client.uses_purchase_orders:
         conflict(f"client {ctx.client.id} does not use purchase orders")
-    if await ctx.books.suppliers.get(data.supplier_id) is None:
+    if ctx.books.suppliers.get(data.supplier_id) is None:
         unprocessable(f"supplier {data.supplier_id} not found in {ctx.client.id}'s books")
     order = PurchaseOrder(
         **data.model_dump(),
@@ -52,38 +66,38 @@ async def create_purchase_order(data: PurchaseOrderIn, ctx: ClientDep) -> Purcha
         ),
         created_at=utc_now(),
     )
-    await ctx.books.purchase_orders.insert(order.model_dump())
-    return order
+    ctx.books.purchase_orders.insert(order.model_dump())
+    return dump(order), 201
 
 
-@router.get("/{purchase_order_id}")
-async def get_purchase_order(purchase_order_id: str, ctx: ClientDep) -> PurchaseOrder:
-    doc = await ctx.books.purchase_orders.get(purchase_order_id)
+@bp.get("/<purchase_order_id>")
+def get_purchase_order(purchase_order_id: str) -> dict[str, Any]:
+    doc = current_client().books.purchase_orders.get(purchase_order_id)
     if doc is None:
         not_found("purchase order", purchase_order_id)
-    return PurchaseOrder.model_validate(doc)
+    return dump(PurchaseOrder.model_validate(doc))
 
 
-@router.patch("/{purchase_order_id}")
-async def update_purchase_order(
-    purchase_order_id: str, data: PurchaseOrderUpdate, ctx: ClientDep
-) -> PurchaseOrder:
-    changes = data.model_dump(exclude_unset=True, exclude_none=True)
+@bp.patch("/<purchase_order_id>")
+def update_purchase_order(purchase_order_id: str) -> dict[str, Any]:
+    orders = current_client().books.purchase_orders
+    changes = parse_body(PurchaseOrderUpdate).model_dump(exclude_unset=True, exclude_none=True)
     doc = (
-        await ctx.books.purchase_orders.update(purchase_order_id, {"$set": changes})
+        orders.update(purchase_order_id, {"$set": changes})
         if changes
-        else await ctx.books.purchase_orders.get(purchase_order_id)
+        else orders.get(purchase_order_id)
     )
     if doc is None:
         not_found("purchase order", purchase_order_id)
-    return PurchaseOrder.model_validate(doc)
+    return dump(PurchaseOrder.model_validate(doc))
 
 
-@router.delete("/{purchase_order_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_purchase_order(purchase_order_id: str, ctx: ClientDep) -> Response:
-    if await ctx.books.purchase_orders.get(purchase_order_id) is None:
+@bp.delete("/<purchase_order_id>")
+def delete_purchase_order(purchase_order_id: str) -> tuple[str, int]:
+    books = current_client().books
+    if books.purchase_orders.get(purchase_order_id) is None:
         not_found("purchase order", purchase_order_id)
-    if await ctx.books.bills.count({"purchase_order_id": purchase_order_id}):
+    if books.bills.count({"purchase_order_id": purchase_order_id}):
         conflict(f"purchase order {purchase_order_id} has bills and cannot be deleted")
-    await ctx.books.purchase_orders.delete(purchase_order_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    books.purchase_orders.delete(purchase_order_id)
+    return "", 204

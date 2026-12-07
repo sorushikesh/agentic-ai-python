@@ -341,6 +341,15 @@ This is similar to using request and response DTOs in Spring Boot.
 
 Use settings classes to load configuration from environment variables and supported sources.
 
+In a Flask app, configuration usually lives in `app.config` instead. The books service loads defaults from a class and then overrides them from prefixed environment variables:
+
+```python
+app.config.from_object("books.config.Config")  # MONGO_URI, DATABASE, SEED_DATA
+app.config.from_prefixed_env("BOOKS")         # BOOKS_MONGO_URI=... overrides MONGO_URI
+```
+
+pydantic-settings still fits code outside a web framework, such as scripts and agents:
+
 ```python
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -448,7 +457,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-Use async HTTP clients when calling external services concurrently or from an async web endpoint.
+Use async HTTP clients when calling external services concurrently from async code. A Flask view is synchronous (one request per worker thread), so inside one use the plain `httpx.Client`.
 
 ### 4.5 Async, threads or processes?
 
@@ -468,10 +477,10 @@ Use async HTTP clients when calling external services concurrently or from an as
 | Type enforcement     | Compile-time static types           | Runtime dynamic typing; optional static checking |
 | Data carrier         | Record / POJO                       | Dataclass / Pydantic model                       |
 | Interface            | Explicit interface                  | ABC or structural `Protocol`                     |
-| Dependency injection | Spring container                    | FastAPI `Depends` or explicit composition        |
+| Dependency injection | Spring container                    | Flask extensions, `g`, or explicit composition   |
 | Validation           | Bean Validation                     | Pydantic                                         |
-| Web framework        | Spring MVC / WebFlux                | FastAPI / Starlette                              |
-| Database access      | Spring Data MongoDB, `MongoTemplate` | PyMongo Async API (`AsyncMongoClient`), Beanie  |
+| Web framework        | Spring MVC / WebFlux                | Flask (app factory, blueprints) on Gunicorn      |
+| Database access      | Spring Data MongoDB, `MongoTemplate` | PyMongo (`MongoClient`), Beanie                 |
 | Migration            | Mongock                             | Versioned migration scripts, `$jsonSchema`       |
 | Unit testing         | JUnit                               | pytest                                           |
 | Mocking              | Mockito                             | `unittest.mock`                                  |

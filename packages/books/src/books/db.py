@@ -12,13 +12,13 @@ from typing import Any
 
 from bson.codec_options import CodecOptions, TypeCodec, TypeEncoder, TypeRegistry
 from bson.decimal128 import Decimal128
-from pymongo import AsyncMongoClient
-from pymongo.asynchronous.collection import AsyncCollection
-from pymongo.asynchronous.database import AsyncDatabase
+from pymongo import MongoClient
+from pymongo.collection import Collection as MongoCollection
+from pymongo.database import Database as MongoDatabase
 
 type Document = dict[str, Any]
-type Database = AsyncDatabase[Document]
-type Collection = AsyncCollection[Document]
+type Database = MongoDatabase[Document]
+type Collection = MongoCollection[Document]
 
 
 class DecimalCodec(TypeCodec):
@@ -54,10 +54,11 @@ CODEC_OPTIONS: CodecOptions[Document] = CodecOptions(
 )
 
 
-def connect(uri: str) -> AsyncMongoClient[Document]:
-    return AsyncMongoClient(uri, appname="books")
+def connect(uri: str) -> MongoClient[Document]:
+    """A pooled, thread-safe client: create one per process and share it."""
+    return MongoClient(uri, appname="books")
 
 
-def books_database(client: AsyncMongoClient[Document], name: str) -> Database:
+def books_database(client: MongoClient[Document], name: str) -> Database:
     """The books database, with the Decimal and date codecs applied to every collection."""
     return client.get_database(name, codec_options=CODEC_OPTIONS)

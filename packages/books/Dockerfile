@@ -20,12 +20,14 @@ FROM python:3.13-slim-bookworm
 
 RUN useradd --create-home --uid 10001 books
 COPY --from=build --chown=books:books /app/.venv /app/.venv
-ENV PATH="/app/.venv/bin:$PATH" BOOKS_HOST=0.0.0.0 BOOKS_PORT=8000
+ENV PATH="/app/.venv/bin:$PATH" \
+    FLASK_APP=books \
+    GUNICORN_CMD_ARGS="--bind=0.0.0.0:8000 --workers=2 --threads=4 --access-logfile=-"
 USER books
 EXPOSE 8000
 
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
 
-# Apply pending migrations, then serve.
-CMD ["sh", "-c", "books migrate && books serve"]
+# Apply pending migrations, then serve the WSGI app with Gunicorn (never the Flask dev server).
+CMD ["sh", "-c", "books migrate && exec gunicorn 'books:create_app()'"]

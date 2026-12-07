@@ -23,5 +23,5 @@ PROFILE = "seed"
 CONFIG = SeedConfig(seed=7, as_of=date(2026, 12, 1))
 
 
-async def up(db: Database) -> None:
-    await seed_database(db, CONFIG)
+def up(db: Database) -> None:
+    seed_database(db, CONFIG)

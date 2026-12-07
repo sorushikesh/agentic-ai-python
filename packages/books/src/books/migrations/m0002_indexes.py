@@ -66,6 +66,6 @@ INDEXES: dict[str, list[IndexModel]] = {
 }
 
 
-async def up(db: Database) -> None:
+def up(db: Database) -> None:
     for collection, indexes in INDEXES.items():
-        await db[collection].create_indexes(indexes)
+        db[collection].create_indexes(indexes)

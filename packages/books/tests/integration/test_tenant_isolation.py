@@ -8,8 +8,8 @@ and A's data must be unchanged afterwards.
 
 from typing import Any
 
-import httpx
 import pytest
+from flask.testing import FlaskClient
 
 from books.db import Database
 from books.repository import ClientBooks, TenantCollection
@@ -29,9 +29,9 @@ RESOURCES = {
 
 
 @pytest.fixture
-async def seeds(db: Database) -> list[ClientBooksSeed]:
+def seeds(db: Database) -> list[ClientBooksSeed]:
     seeds = generate()
-    await load(db, seeds)
+    load(db, seeds)
     return seeds
 
 
@@ -40,25 +40,25 @@ def ids_of(seed: ClientBooksSeed, attribute: str) -> list[str]:
     return [record.id for record in records]
 
 
-async def list_all(api: httpx.AsyncClient, client_id: str, segment: str) -> list[dict[str, Any]]:
-    response = await api.get(f"/clients/{client_id}/{segment}", params={"limit": 500})
+def list_all(client: FlaskClient, client_id: str, segment: str) -> list[dict[str, Any]]:
+    response = client.get(f"/clients/{client_id}/{segment}", query_string={"limit": 500})
     assert response.status_code == 200
-    items: list[dict[str, Any]] = response.json()
+    items: list[dict[str, Any]] = response.get_json()
     return items
 
 
-async def test_lists_show_only_the_clients_own_records(
-    api: httpx.AsyncClient, seeds: list[ClientBooksSeed]
+def test_lists_show_only_the_clients_own_records(
+    client: FlaskClient, seeds: list[ClientBooksSeed]
 ) -> None:
     for seed in seeds:
         for segment, attribute in RESOURCES.items():
-            items = await list_all(api, seed.client.id, segment)
+            items = list_all(client, seed.client.id, segment)
             assert {item["client_id"] for item in items} <= {seed.client.id}
             assert sorted(item["id"] for item in items) == sorted(ids_of(seed, attribute))
 
 
-async def test_another_clients_ids_are_not_found(
-    api: httpx.AsyncClient, seeds: list[ClientBooksSeed]
+def test_another_clients_ids_are_not_found(
+    client: FlaskClient, seeds: list[ClientBooksSeed]
 ) -> None:
     for owner in seeds:
         for intruder in seeds:
@@ -67,14 +67,14 @@ async def test_another_clients_ids_are_not_found(
             for segment, attribute in RESOURCES.items():
                 for entity_id in ids_of(owner, attribute)[:3]:
                     url = f"/clients/{intruder.client.id}/{segment}/{entity_id}"
-                    assert (await api.get(url)).status_code == 404, url
+                    assert (client.get(url)).status_code == 404, url
 
 
-async def test_another_clients_records_cannot_be_changed_or_deleted(
-    api: httpx.AsyncClient, seeds: list[ClientBooksSeed]
+def test_another_clients_records_cannot_be_changed_or_deleted(
+    client: FlaskClient, seeds: list[ClientBooksSeed]
 ) -> None:
     owner, intruder = seeds[0], seeds[1]
-    before = {s: await list_all(api, owner.client.id, s) for s in RESOURCES}
+    before = {s: list_all(client, owner.client.id, s) for s in RESOURCES}
     patches = {
         "suppliers": {
             "bank": {"holder_name": "Mallory", "account_number": "999999999", "ifsc": "HDFC0000001"}
@@ -87,19 +87,19 @@ async def test_another_clients_records_cannot_be_changed_or_deleted(
         for entity_id in ids_of(owner, attribute)[:3]:
             url = f"/clients/{intruder.client.id}/{segment}/{entity_id}"
             if segment in patches:
-                assert (await api.patch(url, json=patches[segment])).status_code == 404
+                assert (client.patch(url, json=patches[segment])).status_code == 404
             if segment != "supplier-filings":
-                assert (await api.delete(url)).status_code == 404
+                assert (client.delete(url)).status_code == 404
     # Deleting a period of filings under the intruder leaves the owner's alone.
-    await api.delete(
-        f"/clients/{intruder.client.id}/supplier-filings", params={"period": "2026-11"}
+    client.delete(
+        f"/clients/{intruder.client.id}/supplier-filings", query_string={"period": "2026-11"}
     )
-    after = {s: await list_all(api, owner.client.id, s) for s in RESOURCES}
+    after = {s: list_all(client, owner.client.id, s) for s in RESOURCES}
     assert after == before
 
 
-async def test_another_clients_ids_cannot_be_referenced(
-    api: httpx.AsyncClient, seeds: list[ClientBooksSeed]
+def test_another_clients_ids_cannot_be_referenced(
+    client: FlaskClient, seeds: list[ClientBooksSeed]
 ) -> None:
     owner = next(s for s in seeds if s.client.uses_purchase_orders and s.purchase_orders)
     intruder = next(s for s in seeds if s is not owner and s.client.uses_purchase_orders)
@@ -115,17 +115,17 @@ async def test_another_clients_ids_cannot_be_referenced(
     bill = {"bill_number": "X-1", "bill_date": "2026-11-01", "lines": [line]}
 
     # Owner's supplier on an intruder's bill.
-    response = await api.post(f"{base}/bills", json=bill | {"supplier_id": owner.suppliers[0].id})
+    response = client.post(f"{base}/bills", json=bill | {"supplier_id": owner.suppliers[0].id})
     assert response.status_code == 422
     # Owner's purchase order on an intruder's bill.
     order = owner.purchase_orders[0]
-    response = await api.post(
+    response = client.post(
         f"{base}/bills",
         json=bill | {"supplier_id": intruder.suppliers[0].id, "purchase_order_id": order.id},
     )
     assert response.status_code == 422
     # Owner's supplier on an intruder's purchase order.
-    response = await api.post(
+    response = client.post(
         f"{base}/purchase-orders",
         json={
             "po_number": "PO-X",
@@ -137,7 +137,7 @@ async def test_another_clients_ids_cannot_be_referenced(
     assert response.status_code == 422
     # A payment by the intruder against the owner's bill.
     unpaid = next(b for b in owner.bills if b.status == "unpaid")
-    response = await api.post(
+    response = client.post(
         f"{base}/payments",
         json={
             "bill_id": unpaid.id,
@@ -148,13 +148,11 @@ async def test_another_clients_ids_cannot_be_referenced(
         },
     )
     assert response.status_code == 422
-    owner_bill = await api.get(f"/clients/{owner.client.id}/bills/{unpaid.id}")
-    assert owner_bill.json()["amount_paid"] == "0.00"
+    owner_bill = client.get(f"/clients/{owner.client.id}/bills/{unpaid.id}")
+    assert owner_bill.get_json()["amount_paid"] == "0.00"
 
 
-async def test_filters_cannot_widen_the_scope(
-    api: httpx.AsyncClient, seeds: list[ClientBooksSeed]
-) -> None:
+def test_filters_cannot_widen_the_scope(client: FlaskClient, seeds: list[ClientBooksSeed]) -> None:
     owner, intruder = seeds[0], seeds[1]
     supplier = owner.suppliers[0]
     for url in (
@@ -162,22 +160,20 @@ async def test_filters_cannot_widen_the_scope(
         f"/clients/{intruder.client.id}/suppliers?gstin={supplier.gstin}",
         f"/clients/{intruder.client.id}/payments?supplier_id={supplier.id}",
     ):
-        response = await api.get(url)
+        response = client.get(url)
         assert response.status_code == 200
-        assert response.json() == [], url
+        assert response.get_json() == [], url
 
 
-async def test_repository_always_applies_the_client(
-    db: Database, seeds: list[ClientBooksSeed]
-) -> None:
+def test_repository_always_applies_the_client(db: Database, seeds: list[ClientBooksSeed]) -> None:
     owner, intruder = seeds[0], seeds[1]
     bills = ClientBooks(db, intruder.client.id).bills
     # A query naming another client, directly or inside $or, still sees only the intruder's.
     for query in ({"client_id": owner.client.id}, {"$or": [{"client_id": owner.client.id}]}):
-        assert await bills.find(query) == []
+        assert bills.find(query) == []
     with pytest.raises(ValueError, match="belongs to"):
-        await bills.insert({"client_id": owner.client.id, "_id": "BILL-x"})
+        bills.insert({"client_id": owner.client.id, "_id": "BILL-x"})
     with pytest.raises(ValueError, match="client_id cannot be changed"):
-        await bills.update(intruder.bills[0].id, {"$set": {"client_id": owner.client.id}})
+        bills.update(intruder.bills[0].id, {"$set": {"client_id": owner.client.id}})
     with pytest.raises(ValueError, match="not a per-client collection"):
         TenantCollection(db, "clients", owner.client.id)

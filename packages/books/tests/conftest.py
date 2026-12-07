@@ -7,13 +7,14 @@ BOOKS_REQUIRE_INTEGRATION=1 (set in CI), which turns the skip into a failure.
 """
 
 import os
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from uuid import uuid4
 
-import httpx
 import pytest
+from flask import Flask
+from flask.testing import FlaskClient, FlaskCliRunner
 
-from books.api import create_app
+from books import create_app
 from books.db import Database, books_database, connect
 from books.migrations import migrate
 
@@ -42,22 +43,32 @@ def mongo_uri() -> Iterator[str]:
 
 
 @pytest.fixture
-async def db(mongo_uri: str) -> AsyncIterator[Database]:
+def db(mongo_uri: str) -> Iterator[Database]:
     """A fresh, migrated database for one test, dropped afterwards."""
     client = connect(mongo_uri)
     name = f"books_test_{uuid4().hex[:12]}"
     database = books_database(client, name)
-    await migrate(database)
+    migrate(database)
     try:
         yield database
     finally:
-        await client.drop_database(name)
-        await client.close()
+        client.drop_database(name)
+        client.close()
 
 
 @pytest.fixture
-async def api(db: Database) -> AsyncIterator[httpx.AsyncClient]:
-    """An HTTP client talking to the app in-process, backed by `db`."""
-    transport = httpx.ASGITransport(app=create_app(db=db))
-    async with httpx.AsyncClient(transport=transport, base_url="http://books") as client:
-        yield client
+def app(db: Database) -> Flask:
+    """The app in testing mode, backed by `db`."""
+    return create_app({"TESTING": True, "SEED_DATA": False}, db=db)
+
+
+@pytest.fixture
+def client(app: Flask) -> FlaskClient:
+    """Flask's test client: requests go to the app in-process, without a server."""
+    return app.test_client()
+
+
+@pytest.fixture
+def runner(app: Flask) -> FlaskCliRunner:
+    """Flask's CLI runner: invokes the app's commands, such as `migrate`, in-process."""
+    return app.test_cli_runner()

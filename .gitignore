@@ -92,6 +92,22 @@ ipython_config.py
 site/
 docs/_build/
 
+### Web frameworks (Flask / FastAPI) ###
+# Flask instance folder: per-deployment config and local data (instance/config.py, SQLite)
+instance/
+# .flaskenv holds public FLASK_* settings and IS committed; secrets go in .env (ignored above)
+.webassets-cache
+flask_session/
+# Compiled translations (Flask-Babel); the .po sources are committed
+*.mo
+# Celery
+celerybeat-schedule
+celerybeat-schedule.*
+celerybeat.pid
+# User uploads stored on local disk
+uploads/
+media/
+
 ### AI / LLM / ML ###
 # Local vector stores and indexes
 chroma_db/

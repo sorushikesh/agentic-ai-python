@@ -23,23 +23,23 @@ class SeedSummary:
     cases: int
 
 
-async def load(db: Database, seeds: list[ClientBooksSeed]) -> list[SeedSummary]:
+def load(db: Database, seeds: list[ClientBooksSeed]) -> list[SeedSummary]:
     clients = Clients(db)
     summaries: list[SeedSummary] = []
     for seed in seeds:
         books = ClientBooks(db, seed.client.id)
         for collection in books.all():
-            await collection.delete_many()
-        await clients.delete(seed.client.id)
+            collection.delete_many()
+        clients.delete(seed.client.id)
 
-        await clients.insert(seed.client.model_dump())
-        await books.ledger_heads.insert_many([m.model_dump() for m in seed.ledger_heads])
-        await books.suppliers.insert_many([m.model_dump() for m in seed.suppliers])
-        await books.purchase_orders.insert_many([m.model_dump() for m in seed.purchase_orders])
-        await books.bills.insert_many([m.model_dump() for m in seed.bills])
-        await books.payments.insert_many([m.model_dump() for m in seed.payments])
-        await books.supplier_filings.insert_many([m.model_dump() for m in seed.filings])
-        await books.seed_cases.insert_many([m.model_dump() for m in seed.cases])
+        clients.insert(seed.client.model_dump())
+        books.ledger_heads.insert_many([m.model_dump() for m in seed.ledger_heads])
+        books.suppliers.insert_many([m.model_dump() for m in seed.suppliers])
+        books.purchase_orders.insert_many([m.model_dump() for m in seed.purchase_orders])
+        books.bills.insert_many([m.model_dump() for m in seed.bills])
+        books.payments.insert_many([m.model_dump() for m in seed.payments])
+        books.supplier_filings.insert_many([m.model_dump() for m in seed.filings])
+        books.seed_cases.insert_many([m.model_dump() for m in seed.cases])
         summaries.append(
             SeedSummary(
                 client_id=seed.client.id,
@@ -54,5 +54,5 @@ async def load(db: Database, seeds: list[ClientBooksSeed]) -> list[SeedSummary]:
     return summaries
 
 
-async def seed_database(db: Database, config: SeedConfig | None = None) -> list[SeedSummary]:
-    return await load(db, generate(config))
+def seed_database(db: Database, config: SeedConfig | None = None) -> list[SeedSummary]:
+    return load(db, generate(config))

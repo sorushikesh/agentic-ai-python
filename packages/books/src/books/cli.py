@@ -1,50 +1,38 @@
-"""`books` command: apply migrations (schema, then the synthetic books), serve the API.
+"""The `books` command: the Flask CLI for this app, plus `migrate`.
 
-uv run books migrate      # BOOKS_SEED_DATA=false to apply only the schema
-uv run books serve
+- `uv run books migrate`: the schema, then the synthetic books (`BOOKS_SEED_DATA=false`
+  applies only the schema)
+- `uv run books run --debug`: the development server, with reload and the debugger
+- `uv run books routes`: every URL rule
+
+`books` is a `FlaskGroup` bound to `create_app`, so it is the same as
+`flask --app books <command>`, and it reads `.env` and `.flaskenv` the same way.
 """
 
-import argparse
-import asyncio
-from collections.abc import Sequence
+import click
+from flask import Flask, current_app
+from flask.cli import FlaskGroup, with_appcontext
 
-import uvicorn
-
-from books.db import books_database, connect
+from books.extensions import get_db
 from books.migrations import migrate
-from books.settings import Settings
 
 
-async def _migrate(settings: Settings) -> None:
-    mongo = connect(settings.mongo_uri)
-    try:
-        db = books_database(mongo, settings.database)
-        applied = await migrate(db, settings.migration_profiles)
-    finally:
-        await mongo.close()
+@click.command("migrate")
+@with_appcontext
+def migrate_command() -> None:
+    """Apply pending migrations, including the seed data unless BOOKS_SEED_DATA=false."""
+    profiles = frozenset({"seed"}) if current_app.config["SEED_DATA"] else frozenset()
+    applied = migrate(get_db(), profiles)
     if not applied:
-        print("migrations: up to date")
+        click.echo("migrations: up to date")
     for migration in applied:
-        print(f"migrations: applied {migration.version:04d} {migration.description}")
+        click.echo(f"migrations: applied {migration.version:04d} {migration.description}")
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="books", description=__doc__.splitlines()[0])
-    commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("migrate", help="apply pending migrations, including the seed data")
-    serve = commands.add_parser("serve", help="run the HTTP API")
-    serve.add_argument("--reload", action="store_true")
-    args = parser.parse_args(argv)
+def _create_app() -> Flask:
+    from books import create_app  # imported here: books.app imports this module
 
-    settings = Settings()
-    match args.command:
-        case "migrate":
-            asyncio.run(_migrate(settings))
-        case "serve":
-            uvicorn.run(
-                "books.api:create_app",
-                factory=True,
-                host=settings.host,
-                port=settings.port,
-                reload=args.reload,
-            )
+    return create_app()
+
+
+main = FlaskGroup(create_app=_create_app, help="Mock books of accounts for Bills Copilot.")

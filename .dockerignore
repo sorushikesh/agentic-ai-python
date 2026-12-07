@@ -1,9 +1,70 @@
+# Build context is the repo root (see packages/*/Dockerfile).
+# The image needs: pyproject.toml, uv.lock, packages/<name>/ (incl. its README.md).
+
+### VCS, CI, editors ###
+.git
+.gitignore
+.github
+.idea
+.vscode
+*.code-workspace
+.claude
+
+### Secrets & environment ###
+.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+secrets/
+**/*.postman_environment.json
+
+### Python caches & virtualenvs ###
 **/.venv
+**/venv
 **/__pycache__
+**/*.py[cod]
 **/.pytest_cache
 **/.mypy_cache
 **/.ruff_cache
-.git
-.idea
-.env
+**/.hypothesis
+**/.coverage
+**/.coverage.*
+**/htmlcov
+**/coverage.xml
+**/*.egg-info
+**/build
+**/dist
+
+### Flask / web runtime state (never bake into images) ###
+**/instance
+**/.webassets-cache
+**/flask_session
+**/uploads
+**/celerybeat-schedule*
+
+### Local data, logs, models ###
+**/*.log
+**/logs
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/chroma_db
+**/mlruns
+**/wandb
+**/*.safetensors
+**/*.gguf
+**/*.pt
+**/*.ckpt
+**/node_modules
+
+### Repo docs & tooling not needed at runtime ###
 notes
+CHANGELOG.md
+docker-compose*.yml
+**/postman
+
+### OS junk ###
+**/.DS_Store
+**/Thumbs.db

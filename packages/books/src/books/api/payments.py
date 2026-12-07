@@ -11,13 +11,30 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from fastapi import APIRouter, Response, status
+from flask import Blueprint
 
-from books.api.deps import ClientDep, Limit, Offset, conflict, not_found, unprocessable
+from books.api.context import (
+    Page,
+    conflict,
+    current_client,
+    dump,
+    dump_all,
+    not_found,
+    parse_body,
+    parse_query,
+    unprocessable,
+)
 from books.models import OPEN_BILL_STATUSES, Bill, Payment, PaymentIn, utc_now
 from books.repository import PAYMENTS, TenantCollection, new_id
 
-router = APIRouter(prefix="/clients/{client_id}/payments", tags=["payments"])
+bp = Blueprint("payments", __name__, url_prefix="/payments")
+
+
+class PaymentQuery(Page):
+    bill_id: str | None = None
+    supplier_id: str | None = None
+    paid_from: date | None = None
+    paid_to: date | None = None
 
 
 def _apply_to_bill(amount: Decimal) -> list[dict[str, Any]]:
@@ -40,41 +57,38 @@ def _apply_to_bill(amount: Decimal) -> list[dict[str, Any]]:
     ]
 
 
-async def _adjust_bill(
+def _adjust_bill(
     bills: TenantCollection, bill_id: str, amount: Decimal, *, guard: dict[str, Any]
 ) -> dict[str, Any] | None:
-    return await bills.update(bill_id, _apply_to_bill(amount), query=guard)
+    return bills.update(bill_id, _apply_to_bill(amount), query=guard)
 
 
-@router.get("")
-async def list_payments(
-    ctx: ClientDep,
-    bill_id: str | None = None,
-    supplier_id: str | None = None,
-    paid_from: date | None = None,
-    paid_to: date | None = None,
-    limit: Limit = 100,
-    offset: Offset = 0,
-) -> list[Payment]:
+@bp.get("")
+def list_payments() -> list[dict[str, Any]]:
+    params = parse_query(PaymentQuery)
     query: dict[str, Any] = {}
-    if bill_id is not None:
-        query["bill_id"] = bill_id
-    if supplier_id is not None:
-        query["supplier_id"] = supplier_id
-    if paid_from is not None or paid_to is not None:
+    if params.bill_id is not None:
+        query["bill_id"] = params.bill_id
+    if params.supplier_id is not None:
+        query["supplier_id"] = params.supplier_id
+    if params.paid_from is not None or params.paid_to is not None:
         query["paid_on"] = {
-            op: day for op, day in (("$gte", paid_from), ("$lte", paid_to)) if day is not None
+            op: day
+            for op, day in (("$gte", params.paid_from), ("$lte", params.paid_to))
+            if day is not None
         }
-    docs = await ctx.books.payments.find(
-        query, sort=[("paid_on", -1), ("_id", 1)], skip=offset, limit=limit
+    docs = current_client().books.payments.find(
+        query, sort=[("paid_on", -1), ("_id", 1)], skip=params.offset, limit=params.limit
     )
-    return [Payment.model_validate(doc) for doc in docs]
+    return dump_all([Payment.model_validate(doc) for doc in docs])
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
-async def create_payment(data: PaymentIn, ctx: ClientDep) -> Payment:
+@bp.post("")
+def create_payment() -> tuple[dict[str, Any], int]:
+    ctx = current_client()
     books = ctx.books
-    bill_doc = await books.bills.get(data.bill_id)
+    data = parse_body(PaymentIn)
+    bill_doc = books.bills.get(data.bill_id)
     if bill_doc is None:
         unprocessable(f"bill {data.bill_id} not found in {ctx.client.id}'s books")
     bill = Bill.model_validate(bill_doc)
@@ -87,7 +101,7 @@ async def create_payment(data: PaymentIn, ctx: ClientDep) -> Payment:
         "status": {"$in": list(OPEN_BILL_STATUSES)},
         "$expr": {"$lte": [{"$add": ["$amount_paid", data.amount]}, "$total"]},
     }
-    if await _adjust_bill(books.bills, data.bill_id, data.amount, guard=guard) is None:
+    if _adjust_bill(books.bills, data.bill_id, data.amount, guard=guard) is None:
         conflict(f"payment of {data.amount} is more than the amount outstanding on the bill")
 
     payment = Payment(
@@ -98,27 +112,28 @@ async def create_payment(data: PaymentIn, ctx: ClientDep) -> Payment:
         created_at=utc_now(),
     )
     try:
-        await books.payments.insert(payment.model_dump())
+        books.payments.insert(payment.model_dump())
     except Exception:
-        await _adjust_bill(books.bills, data.bill_id, -data.amount, guard={})
+        _adjust_bill(books.bills, data.bill_id, -data.amount, guard={})
         raise
-    return payment
+    return dump(payment), 201
 
 
-@router.get("/{payment_id}")
-async def get_payment(payment_id: str, ctx: ClientDep) -> Payment:
-    doc = await ctx.books.payments.get(payment_id)
+@bp.get("/<payment_id>")
+def get_payment(payment_id: str) -> dict[str, Any]:
+    doc = current_client().books.payments.get(payment_id)
     if doc is None:
         not_found("payment", payment_id)
-    return Payment.model_validate(doc)
+    return dump(Payment.model_validate(doc))
 
 
-@router.delete("/{payment_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def reverse_payment(payment_id: str, ctx: ClientDep) -> Response:
+@bp.delete("/<payment_id>")
+def reverse_payment(payment_id: str) -> tuple[str, int]:
     """Reverse a payment entered by mistake: delete it and take it off the bill."""
-    doc = await ctx.books.payments.get(payment_id)
+    books = current_client().books
+    doc = books.payments.get(payment_id)
     if doc is None:
         not_found("payment", payment_id)
-    if await ctx.books.payments.delete(payment_id):
-        await _adjust_bill(ctx.books.bills, doc["bill_id"], -doc["amount"], guard={})
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    if books.payments.delete(payment_id):
+        _adjust_bill(books.bills, doc["bill_id"], -doc["amount"], guard={})
+    return "", 204

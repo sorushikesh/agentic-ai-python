@@ -1,69 +1,84 @@
-from typing import Annotated, Any
+"""A client's suppliers, with their GSTIN, MSME registration, payment terms and bank details."""
 
-from fastapi import APIRouter, Query, Response, status
+from typing import Any
 
-from books.api.deps import ClientDep, Limit, Offset, conflict, not_found
+from flask import Blueprint
+
+from books.api.context import (
+    Page,
+    conflict,
+    current_client,
+    dump,
+    dump_all,
+    not_found,
+    parse_body,
+    parse_query,
+)
 from books.models import Gstin, MsmeCategory, Supplier, SupplierIn, SupplierUpdate, utc_now
 from books.repository import SUPPLIERS, new_id
 
-router = APIRouter(prefix="/clients/{client_id}/suppliers", tags=["suppliers"])
+bp = Blueprint("suppliers", __name__, url_prefix="/suppliers")
 
 
-@router.get("")
-async def list_suppliers(
-    ctx: ClientDep,
-    gstin: Annotated[Gstin | None, Query()] = None,
-    msme_category: MsmeCategory | None = None,
-    limit: Limit = 100,
-    offset: Offset = 0,
-) -> list[Supplier]:
+class SupplierQuery(Page):
+    gstin: Gstin | None = None
+    msme_category: MsmeCategory | None = None
+
+
+@bp.get("")
+def list_suppliers() -> list[dict[str, Any]]:
+    params = parse_query(SupplierQuery)
     query: dict[str, Any] = {}
-    if gstin is not None:
-        query["gstin"] = gstin
-    if msme_category is not None:
-        query["msme.category"] = msme_category
-    docs = await ctx.books.suppliers.find(query, sort=[("name", 1)], skip=offset, limit=limit)
-    return [Supplier.model_validate(doc) for doc in docs]
+    if params.gstin is not None:
+        query["gstin"] = params.gstin
+    if params.msme_category is not None:
+        query["msme.category"] = params.msme_category
+    docs = current_client().books.suppliers.find(
+        query, sort=[("name", 1)], skip=params.offset, limit=params.limit
+    )
+    return dump_all([Supplier.model_validate(doc) for doc in docs])
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
-async def create_supplier(data: SupplierIn, ctx: ClientDep) -> Supplier:
+@bp.post("")
+def create_supplier() -> tuple[dict[str, Any], int]:
+    ctx = current_client()
+    data = parse_body(SupplierIn)
     supplier = Supplier(
         **data.model_dump(), id=new_id(SUPPLIERS), client_id=ctx.client.id, created_at=utc_now()
     )
-    await ctx.books.suppliers.insert(supplier.model_dump())
-    return supplier
+    ctx.books.suppliers.insert(supplier.model_dump())
+    return dump(supplier), 201
 
 
-@router.get("/{supplier_id}")
-async def get_supplier(supplier_id: str, ctx: ClientDep) -> Supplier:
-    doc = await ctx.books.suppliers.get(supplier_id)
+@bp.get("/<supplier_id>")
+def get_supplier(supplier_id: str) -> dict[str, Any]:
+    doc = current_client().books.suppliers.get(supplier_id)
     if doc is None:
         not_found("supplier", supplier_id)
-    return Supplier.model_validate(doc)
+    return dump(Supplier.model_validate(doc))
 
 
-@router.patch("/{supplier_id}")
-async def update_supplier(supplier_id: str, data: SupplierUpdate, ctx: ClientDep) -> Supplier:
-    changes = data.model_dump(exclude_unset=True)
+@bp.patch("/<supplier_id>")
+def update_supplier(supplier_id: str) -> dict[str, Any]:
+    suppliers = current_client().books.suppliers
+    changes = parse_body(SupplierUpdate).model_dump(exclude_unset=True)
     doc = (
-        await ctx.books.suppliers.update(supplier_id, {"$set": changes})
-        if changes
-        else await ctx.books.suppliers.get(supplier_id)
+        suppliers.update(supplier_id, {"$set": changes}) if changes else suppliers.get(supplier_id)
     )
     if doc is None:
         not_found("supplier", supplier_id)
-    return Supplier.model_validate(doc)
+    return dump(Supplier.model_validate(doc))
 
 
-@router.delete("/{supplier_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_supplier(supplier_id: str, ctx: ClientDep) -> Response:
-    if await ctx.books.suppliers.get(supplier_id) is None:
+@bp.delete("/<supplier_id>")
+def delete_supplier(supplier_id: str) -> tuple[str, int]:
+    books = current_client().books
+    if books.suppliers.get(supplier_id) is None:
         not_found("supplier", supplier_id)
-    in_use = await ctx.books.bills.count({"supplier_id": supplier_id}) + (
-        await ctx.books.purchase_orders.count({"supplier_id": supplier_id})
+    in_use = books.bills.count({"supplier_id": supplier_id}) + books.purchase_orders.count(
+        {"supplier_id": supplier_id}
     )
     if in_use:
         conflict(f"supplier {supplier_id} has bills or purchase orders and cannot be deleted")
-    await ctx.books.suppliers.delete(supplier_id)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+    books.suppliers.delete(supplier_id)
+    return "", 204

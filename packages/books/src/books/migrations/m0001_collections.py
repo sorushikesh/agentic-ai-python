@@ -194,12 +194,12 @@ VALIDATORS: dict[str, Schema] = {
 }
 
 
-async def up(db: Database) -> None:
-    existing = set(await db.list_collection_names())
+def up(db: Database) -> None:
+    existing = set(db.list_collection_names())
     for name, validator in VALIDATORS.items():
         if name in existing:
-            await db.command("collMod", name, validator=validator, validationLevel="strict")
+            db.command("collMod", name, validator=validator, validationLevel="strict")
         else:
-            await db.create_collection(
+            db.create_collection(
                 name, validator=validator, validationLevel="strict", validationAction="error"
             )

@@ -6,42 +6,57 @@ mock GST portal. Reloading a month is `DELETE ?period=...` followed by `POST`.
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Query, status
+from flask import Blueprint
+from pydantic import BaseModel, Field, TypeAdapter
 
-from books.api.deps import ClientDep, Offset, not_found
+from books.api.context import (
+    current_client,
+    dump,
+    dump_all,
+    not_found,
+    parse_body_as,
+    parse_query,
+)
 from books.models import Gstin, Period, SupplierFiling, SupplierFilingIn, utc_now
 from books.repository import SUPPLIER_FILINGS, new_id
 
-router = APIRouter(prefix="/clients/{client_id}/supplier-filings", tags=["supplier filings"])
+bp = Blueprint("supplier_filings", __name__, url_prefix="/supplier-filings")
+
+FILING_BATCH = TypeAdapter(Annotated[list[SupplierFilingIn], Field(min_length=1, max_length=5000)])
 
 
-@router.get("")
-async def list_filings(
-    ctx: ClientDep,
-    period: Annotated[Period | None, Query()] = None,
-    supplier_gstin: Annotated[Gstin | None, Query()] = None,
-    limit: Annotated[int, Query(ge=1, le=5000)] = 1000,
-    offset: Offset = 0,
-) -> list[SupplierFiling]:
+class FilingQuery(BaseModel):
+    period: Period | None = None
+    supplier_gstin: Gstin | None = None
+    limit: int = Field(1000, ge=1, le=5000)
+    offset: int = Field(0, ge=0)
+
+
+class PeriodQuery(BaseModel):
+    period: Period
+
+
+@bp.get("")
+def list_filings() -> list[dict[str, Any]]:
+    params = parse_query(FilingQuery)
     query: dict[str, Any] = {}
-    if period is not None:
-        query["period"] = period
-    if supplier_gstin is not None:
-        query["supplier_gstin"] = supplier_gstin
-    docs = await ctx.books.supplier_filings.find(
+    if params.period is not None:
+        query["period"] = params.period
+    if params.supplier_gstin is not None:
+        query["supplier_gstin"] = params.supplier_gstin
+    docs = current_client().books.supplier_filings.find(
         query,
         sort=[("period", 1), ("supplier_gstin", 1), ("invoice_number", 1)],
-        skip=offset,
-        limit=limit,
+        skip=params.offset,
+        limit=params.limit,
     )
-    return [SupplierFiling.model_validate(doc) for doc in docs]
+    return dump_all([SupplierFiling.model_validate(doc) for doc in docs])
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
-async def load_filings(
-    rows: Annotated[list[SupplierFilingIn], Body(min_length=1, max_length=5000)],
-    ctx: ClientDep,
-) -> list[SupplierFiling]:
+@bp.post("")
+def load_filings() -> tuple[list[dict[str, Any]], int]:
+    ctx = current_client()
+    rows = parse_body_as(FILING_BATCH)
     loaded_at = utc_now()
     filings = [
         SupplierFiling(
@@ -52,19 +67,20 @@ async def load_filings(
         )
         for row in rows
     ]
-    await ctx.books.supplier_filings.insert_many([f.model_dump() for f in filings])
-    return filings
+    ctx.books.supplier_filings.insert_many([f.model_dump() for f in filings])
+    return dump_all(filings), 201
 
 
-@router.get("/{filing_id}")
-async def get_filing(filing_id: str, ctx: ClientDep) -> SupplierFiling:
-    doc = await ctx.books.supplier_filings.get(filing_id)
+@bp.get("/<filing_id>")
+def get_filing(filing_id: str) -> dict[str, Any]:
+    doc = current_client().books.supplier_filings.get(filing_id)
     if doc is None:
         not_found("supplier filing", filing_id)
-    return SupplierFiling.model_validate(doc)
+    return dump(SupplierFiling.model_validate(doc))
 
 
-@router.delete("")
-async def delete_period(ctx: ClientDep, period: Annotated[Period, Query()]) -> dict[str, int]:
+@bp.delete("")
+def delete_period() -> dict[str, int]:
     """Remove one month's filings, to reload it."""
-    return {"deleted": await ctx.books.supplier_filings.delete_many({"period": period})}
+    period = parse_query(PeriodQuery).period
+    return {"deleted": current_client().books.supplier_filings.delete_many({"period": period})}

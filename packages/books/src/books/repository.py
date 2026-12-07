@@ -78,7 +78,7 @@ class TenantCollection:
         # client_id is set last, so a caller's query can never override it.
         return {**(query or {}), "client_id": self.client_id}
 
-    async def find(
+    def find(
         self,
         query: Mapping[str, Any] | None = None,
         *,
@@ -87,23 +87,23 @@ class TenantCollection:
         limit: int = 0,
     ) -> list[Document]:
         cursor = self._collection.find(self._scoped(query), sort=list(sort), skip=skip, limit=limit)
-        return [from_document(doc) async for doc in cursor]
+        return [from_document(doc) for doc in cursor]
 
-    async def get(self, entity_id: str) -> Document | None:
-        doc = await self._collection.find_one(self._scoped({"_id": entity_id}))
+    def get(self, entity_id: str) -> Document | None:
+        doc = self._collection.find_one(self._scoped({"_id": entity_id}))
         return None if doc is None else from_document(doc)
 
-    async def count(self, query: Mapping[str, Any] | None = None) -> int:
-        return await self._collection.count_documents(self._scoped(query))
+    def count(self, query: Mapping[str, Any] | None = None) -> int:
+        return self._collection.count_documents(self._scoped(query))
 
-    async def insert(self, fields: Mapping[str, Any]) -> None:
-        await self._collection.insert_one(self._owned(fields))
+    def insert(self, fields: Mapping[str, Any]) -> None:
+        self._collection.insert_one(self._owned(fields))
 
-    async def insert_many(self, many: Sequence[Mapping[str, Any]]) -> None:
+    def insert_many(self, many: Sequence[Mapping[str, Any]]) -> None:
         if many:
-            await self._collection.insert_many([self._owned(f) for f in many], ordered=True)
+            self._collection.insert_many([self._owned(f) for f in many], ordered=True)
 
-    async def update(
+    def update(
         self,
         entity_id: str,
         update: Mapping[str, Any] | Sequence[Mapping[str, Any]],
@@ -117,22 +117,20 @@ class TenantCollection:
         """
         if isinstance(update, Mapping) and "$set" in update and "client_id" in update["$set"]:
             raise ValueError("client_id cannot be changed")
-        doc = await self._collection.find_one_and_update(
+        doc = self._collection.find_one_and_update(
             self._scoped({**(query or {}), "_id": entity_id}),
             update if isinstance(update, Mapping) else list(update),
             return_document=ReturnDocument.AFTER,
         )
         return None if doc is None else from_document(doc)
 
-    async def delete(self, entity_id: str, *, query: Mapping[str, Any] | None = None) -> bool:
-        result = await self._collection.delete_one(
-            self._scoped({**(query or {}), "_id": entity_id})
-        )
+    def delete(self, entity_id: str, *, query: Mapping[str, Any] | None = None) -> bool:
+        result = self._collection.delete_one(self._scoped({**(query or {}), "_id": entity_id}))
         return result.deleted_count == 1
 
-    async def delete_many(self, query: Mapping[str, Any] | None = None) -> int:
+    def delete_many(self, query: Mapping[str, Any] | None = None) -> int:
         """Delete every matching document of this client; with no query, all of them."""
-        result = await self._collection.delete_many(self._scoped(query))
+        result = self._collection.delete_many(self._scoped(query))
         return result.deleted_count
 
     def _owned(self, fields: Mapping[str, Any]) -> Document:
@@ -148,24 +146,24 @@ class Clients:
     def __init__(self, db: Database) -> None:
         self._collection: Collection = db[CLIENTS]
 
-    async def list(self) -> list[Document]:
-        return [from_document(doc) async for doc in self._collection.find(sort=[("_id", 1)])]
+    def list(self) -> list[Document]:
+        return [from_document(doc) for doc in self._collection.find(sort=[("_id", 1)])]
 
-    async def get(self, client_id: str) -> Document | None:
-        doc = await self._collection.find_one({"_id": client_id})
+    def get(self, client_id: str) -> Document | None:
+        doc = self._collection.find_one({"_id": client_id})
         return None if doc is None else from_document(doc)
 
-    async def insert(self, fields: Mapping[str, Any]) -> None:
-        await self._collection.insert_one(to_document(fields))
+    def insert(self, fields: Mapping[str, Any]) -> None:
+        self._collection.insert_one(to_document(fields))
 
-    async def update(self, client_id: str, changes: Mapping[str, Any]) -> Document | None:
-        doc = await self._collection.find_one_and_update(
+    def update(self, client_id: str, changes: Mapping[str, Any]) -> Document | None:
+        doc = self._collection.find_one_and_update(
             {"_id": client_id}, {"$set": dict(changes)}, return_document=ReturnDocument.AFTER
         )
         return None if doc is None else from_document(doc)
 
-    async def delete(self, client_id: str) -> bool:
-        result = await self._collection.delete_one({"_id": client_id})
+    def delete(self, client_id: str) -> bool:
+        result = self._collection.delete_one({"_id": client_id})
         return result.deleted_count == 1
 
 
